@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ja" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>スマートメモ & TODO</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f7ff',
+                            100: '#e0effe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.4);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.6);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-full flex flex-col font-sans transition-colors duration-200">
+
+    <!-- トースト通知 -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900 px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-sm font-medium transition-all duration-300 opacity-0 translate-y-4 pointer-events-none">
+        <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 dark:text-emerald-600"></i>
+        <span id="toast-message">メッセージ</span>
+    </div>
+
+    <!-- ヘッダー -->
+    <header class="sticky top-0 z-20 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 px-4 py-3">
+        <div class="max-w-3xl mx-auto flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center font-bold text-xl shadow-lg shadow-brand-500/30">
+                    <i class="fa-solid fa-note-sticky"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold leading-tight">スマートメモ & TODO</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">自由に使えるタスク・メモ帳</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-1.5">
+                <!-- データ管理ボタン -->
+                <button onclick="openDataModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300" title="バックアップ・共有">
+                    <i class="fa-solid fa-database text-brand-500"></i>
+                    <span>データ管理</span>
+                </button>
+
+                <!-- ダークモード切替ボタン -->
+                <button id="theme-toggle" class="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition" title="テーマ切り替え">
+                    <i id="theme-icon" class="fa-solid fa-moon"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-3xl w-full mx-auto p-4 space-y-5">
+
+        <!-- 進捗カード & クイック追加 -->
+        <section class="bg-gradient-to-br from-brand-600 to-indigo-700 rounded-2xl p-5 text-white shadow-xl">
+            <div class="flex justify-between items-start mb-3">
+                <div>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-brand-100">タスク消化状況</span>
+                    <h2 class="text-2xl font-black mt-0.5" id="progress-text">0% 完了</h2>
+                </div>
+                <span id="task-count-badge" class="px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-medium">
+                    0 / 0 タスク
+                </span>
+            </div>
+            
+            <!-- プログレスバー -->
+            <div class="w-full bg-black/20 rounded-full h-2.5 overflow-hidden mb-4">
+                <div id="progress-bar" class="bg-white h-full rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+            </div>
+
+            <!-- 簡単入力フォーム -->
+            <form id="quick-add-form" class="flex items-center gap-2 bg-white/10 backdrop-blur-md p-1.5 rounded-xl border border-white/20">
+                <input type="text" id="quick-input" placeholder="新しいタスクを追加..." class="flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-brand-100/70 focus:outline-none" required>
+                <button type="submit" class="bg-white text-brand-600 font-bold px-4 py-2 rounded-lg text-sm hover:bg-brand-50 transition flex items-center gap-1.5 shrink-0 shadow">
+                    <i class="fa-solid fa-plus"></i> 追加
+                </button>
+            </form>
+        </section>
+
+        <!-- ビュー切り替えタブ & 検索・フィルター -->
+        <section class="space-y-3">
+            <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1">
+                <!-- タブボタン -->
+                <div class="flex bg-slate-200 dark:bg-slate-800 p-1 rounded-xl text-xs font-medium">
+                    <button id="tab-tasks" onclick="switchTab('tasks')" class="px-4 py-2 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm font-bold transition">
+                        <i class="fa-solid fa-list-check mr-1.5"></i>TODOリスト
+                    </button>
+                    <button id="tab-memo" onclick="switchTab('memo')" class="px-4 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                        <i class="fa-solid fa-note-sticky mr-1.5"></i>自由メモ
+                    </button>
+                </div>
+
+                <!-- フィルターボタン（タスク時のみ有効） -->
+                <div id="task-filters" class="flex gap-1 text-xs">
+                    <button onclick="setFilter('all')" id="filter-all" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold text-brand-600 dark:text-brand-400">すべて</button>
+                    <button onclick="setFilter('active')" id="filter-active" class="px-2.5 py-1.5 rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800">未完了</button>
+                    <button onclick="setFilter('completed')" id="filter-completed" class="px-2.5 py-1.5 rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800">完了済</button>
+                </div>
+            </div>
+
+            <!-- 検索バー -->
+            <div id="search-box" class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <input type="text" id="search-input" placeholder="キーワードで検索..." class="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+        </section>
+
+        <!-- タスク一覧エリア -->
+        <section id="tasks-container" class="space-y-2.5">
+            <!-- タスクアイテムはJavaScriptで動的に差し込まれます -->
+        </section>
+
+        <!-- 自由メモ表示エリア (初期状態は非表示) -->
+        <section id="memo-container" class="hidden space-y-3">
+            <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-2">
+                <div class="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-700">
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">自由メモ (自動保存)</span>
+                    <span id="memo-status" class="text-xs text-emerald-500 hidden"><i class="fa-solid fa-check"></i> 保存されました</span>
+                </div>
+                <textarea id="free-memo" rows="14" placeholder="アイデア、連絡事項、買い物メモなど自由に記入できます..." class="w-full bg-transparent resize-y text-sm focus:outline-none leading-relaxed"></textarea>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- モーダル: データ管理 (書き出し/読み込み/コピー) -->
+    <div id="data-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-200">
+        <div class="bg-white dark:bg-slate-800 w-full max-w-md rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-5 transform scale-95 transition-transform duration-200" id="data-modal-content">
+            <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-700 pb-3">
+                <h3 class="text-lg font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-database text-brand-500"></i> データ管理・共有
+                </h3>
+                <button onclick="closeDataModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- 1. クリップボードへテキスト出力 -->
+            <div class="space-y-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">テキストコピー (Slack/LINE/他アプリ用)</h4>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="copyCompletedTasksText()" class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition text-slate-700 dark:text-slate-200">
+                        <i class="fa-regular fa-copy text-emerald-500"></i> 完了タスクをコピー
+                    </button>
+                    <button onclick="copyAllTasksText()" class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition text-slate-700 dark:text-slate-200">
+                        <i class="fa-solid fa-copy text-brand-500"></i> 全タスクをコピー
+                    </button>
+                </div>
+            </div>
+
+            <hr class="border-slate-100 dark:border-slate-700">
+
+            <!-- 2. JSONバックアップ Export / Import -->
+            <div class="space-y-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">ファイルバックアップ (JSON)</h4>
+                <p class="text-xs text-slate-500 dark:text-slate-400">ブラウザのキャッシュ消去対策や、他の端末へデータを移したい場合に使用します。</p>
+                
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button onclick="exportDataJSON()" class="px-3 py-2.5 bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 dark:hover:bg-brand-900/50 border border-brand-200 dark:border-brand-800 rounded-xl text-xs font-semibold text-brand-700 dark:text-brand-300 flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-file-export"></i> 書き出し (保存)
+                    </button>
+                    
+                    <label class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 transition cursor-pointer">
+                        <i class="fa-solid fa-file-import"></i> 読み込み (復元)
+                        <input type="file" id="import-file-input" accept=".json" onchange="importDataJSON(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+                <button type="button" onclick="closeDataModal()" class="px-4 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- モーダル: タスク編集 -->
+    <div id="edit-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-200">
+        <div class="bg-white dark:bg-slate-800 w-full max-w-md rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4 transform scale-95 transition-transform duration-200" id="edit-modal-content">
+            <div class="flex justify-between items-center">
+                <h3 class="text-lg font-bold">タスクの編集・修正</h3>
+                <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="edit-form" class="space-y-4">
+                <input type="hidden" id="edit-id">
+                
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">タイトル</label>
+                    <input type="text" id="edit-title" required class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">メモ・補足</label>
+                    <textarea id="edit-description" rows="3" placeholder="詳細や手順など..." class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">優先度</label>
+                        <select id="edit-priority" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="low">低 (ゆっくり)</option>
+                            <option value="medium" selected>中 (通常)</option>
+                            <option value="high">高 (優先)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">カテゴリ</label>
+                        <select id="edit-category" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="work">仕事</option>
+                            <option value="private">プライベート</option>
+                            <option value="shopping">買い物</option>
+                            <option value="other">その他</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700">
+                        キャンセル
+                    </button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-sm bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-md shadow-brand-500/20">
+                        保存する
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- JavaScript ロジック -->
+    <script>
+        // --- 状態管理 (State) ---
+        let tasks = JSON.parse(localStorage.getItem('memo_app_tasks')) || [
+            { id: '1', title: 'アプリの使い方を確認する', description: 'タスクの追加・編集や自由メモを試してみる', completed: true, priority: 'high', category: 'work', createdAt: Date.now() },
+            { id: '2', title: '日用品の買い出しリストを作る', description: '自由メモまたはTODOを活用', completed: false, priority: 'medium', category: 'shopping', createdAt: Date.now() - 1000 }
+        ];
+        let freeMemo = localStorage.getItem('memo_app_freememo') || '';
+        let currentTab = 'tasks'; // 'tasks' or 'memo'
+        let currentFilter = 'all'; // 'all', 'active', 'completed'
+        let searchQuery = '';
+
+        // --- 初期化処理 ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            renderTasks();
+            setupEventListeners();
+            document.getElementById('free-memo').value = freeMemo;
+        });
+
+        // --- トースト表示 ---
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMsg.textContent = message;
+            if (isError) {
+                toastIcon.className = 'fa-solid fa-circle-exclamation text-rose-400 dark:text-rose-500';
+            } else {
+                toastIcon.className = 'fa-solid fa-circle-check text-emerald-400 dark:text-emerald-600';
+            }
+
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 2500);
+        }
+
+        // --- ダークモード切り替え ---
+        function initTheme() {
+            const isDark = localStorage.getItem('memo_app_theme') === 'dark' || 
+                (!('memo_app_theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            
+            if (isDark) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('theme-icon').className = 'fa-solid fa-sun';
+            } else {
+                document.documentElement.classList.remove('dark');
+                document.getElementById('theme-icon').className = 'fa-solid fa-moon';
+            }
+        }
+
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem('memo_app_theme', isDark ? 'dark' : 'light');
+            document.getElementById('theme-icon').className = isDark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+        });
+
+        // --- イベントリスナーの登録 ---
+        function setupEventListeners() {
+            // クイック追加
+            document.getElementById('quick-add-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const input = document.getElementById('quick-input');
+                const title = input.value.trim();
+                if (!title) return;
+
+                const newTask = {
+                    id: Date.now().toString(),
+                    title: title,
+                    description: '',
+                    completed: false,
+                    priority: 'medium',
+                    category: 'work',
+                    createdAt: Date.now()
+                };
+
+                tasks.unshift(newTask);
+                saveTasks();
+                renderTasks();
+                input.value = '';
+                showToast('タスクを追加しました');
+            });
+
+            // 検索ボックス
+            document.getElementById('search-input').addEventListener('input', (e) => {
+                searchQuery = e.target.value.toLowerCase().trim();
+                renderTasks();
+            });
+
+            // 編集フォーム送信
+            document.getElementById('edit-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const id = document.getElementById('edit-id').value;
+                const task = tasks.find(t => t.id === id);
+                if (task) {
+                    task.title = document.getElementById('edit-title').value.trim();
+                    task.description = document.getElementById('edit-description').value.trim();
+                    task.priority = document.getElementById('edit-priority').value;
+                    task.category = document.getElementById('edit-category').value;
+                    saveTasks();
+                    renderTasks();
+                    closeEditModal();
+                    showToast('タスクを更新しました');
+                }
+            });
+
+            // 自由メモの自動保存 (デバウンス)
+            let memoTimeout;
+            document.getElementById('free-memo').addEventListener('input', (e) => {
+                clearTimeout(memoTimeout);
+                memoTimeout = setTimeout(() => {
+                    localStorage.setItem('memo_app_freememo', e.target.value);
+                    const status = document.getElementById('memo-status');
+                    status.classList.remove('hidden');
+                    setTimeout(() => status.classList.add('hidden'), 2000);
+                }, 500);
+            });
+        }
+
+        // --- ローカルストレージ同期 ---
+        function saveTasks() {
+            localStorage.setItem('memo_app_tasks', JSON.stringify(tasks));
+            updateProgress();
+        }
+
+        // --- 進捗の更新 ---
+        function updateProgress() {
+            const total = tasks.length;
+            const completed = tasks.filter(t => t.completed).length;
+            const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+
+            document.getElementById('progress-bar').style.width = `${percent}%`;
+            document.getElementById('progress-text').textContent = `${percent}% 完了`;
+            document.getElementById('task-count-badge').textContent = `${completed} / ${total} タスク`;
+        }
+
+        // --- タブ切り替え ---
+        function switchTab(tab) {
+            currentTab = tab;
+            const taskTabBtn = document.getElementById('tab-tasks');
+            const memoTabBtn = document.getElementById('tab-memo');
+            const tasksContainer = document.getElementById('tasks-container');
+            const memoContainer = document.getElementById('memo-container');
+            const taskFilters = document.getElementById('task-filters');
+            const searchBox = document.getElementById('search-box');
+
+            const activeClass = 'px-4 py-2 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm font-bold transition';
+            const inactiveClass = 'px-4 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+
+            if (tab === 'tasks') {
+                taskTabBtn.className = activeClass;
+                memoTabBtn.className = inactiveClass;
+                tasksContainer.classList.remove('hidden');
+                memoContainer.classList.add('hidden');
+                taskFilters.classList.remove('hidden');
+                searchBox.classList.remove('hidden');
+            } else {
+                taskTabBtn.className = inactiveClass;
+                memoTabBtn.className = activeClass;
+                tasksContainer.classList.add('hidden');
+                memoContainer.classList.remove('hidden');
+                taskFilters.classList.add('hidden');
+                searchBox.classList.add('hidden');
+            }
+        }
+
+        // --- フィルター変更 ---
+        function setFilter(filter) {
+            currentFilter = filter;
+            ['all', 'active', 'completed'].forEach(f => {
+                const btn = document.getElementById(`filter-${f}`);
+                if (f === filter) {
+                    btn.className = 'px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold text-brand-600 dark:text-brand-400';
+                } else {
+                    btn.className = 'px-2.5 py-1.5 rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800';
+                }
+            });
+            renderTasks();
+        }
+
+        // --- 完了状態切り替え ---
+        function toggleTask(id) {
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                task.completed = !task.completed;
+                saveTasks();
+                renderTasks();
+            }
+        }
+
+        // --- タスク削除 ---
+        function deleteTask(id) {
+            if (confirm('このタスクを削除してもよろしいですか？')) {
+                tasks = tasks.filter(t => t.id !== id);
+                saveTasks();
+                renderTasks();
+                showToast('タスクを削除しました');
+            }
+        }
+
+        // --- モーダル: データ管理 開閉 ---
+        function openDataModal() {
+            const modal = document.getElementById('data-modal');
+            const modalContent = document.getElementById('data-modal-content');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modalContent.classList.remove('scale-95');
+                modalContent.classList.add('scale-100');
+            }, 10);
+        }
+
+        function closeDataModal() {
+            const modal = document.getElementById('data-modal');
+            const modalContent = document.getElementById('data-modal-content');
+            modal.classList.add('opacity-0');
+            modalContent.classList.remove('scale-100');
+            modalContent.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 200);
+        }
+
+        // --- モーダル: 編集 開閉 ---
+        function openEditModal(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+
+            document.getElementById('edit-id').value = task.id;
+            document.getElementById('edit-title').value = task.title;
+            document.getElementById('edit-description').value = task.description || '';
+            document.getElementById('edit-priority').value = task.priority || 'medium';
+            document.getElementById('edit-category').value = task.category || 'work';
+
+            const modal = document.getElementById('edit-modal');
+            const modalContent = document.getElementById('edit-modal-content');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modalContent.classList.remove('scale-95');
+                modalContent.classList.add('scale-100');
+            }, 10);
+        }
+
+        function closeEditModal() {
+            const modal = document.getElementById('edit-modal');
+            const modalContent = document.getElementById('edit-modal-content');
+            modal.classList.add('opacity-0');
+            modalContent.classList.remove('scale-100');
+            modalContent.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 200);
+        }
+
+        // --- コピペ用テキスト整形 ---
+        function copyCompletedTasksText() {
+            const completedList = tasks.filter(t => t.completed);
+            if (completedList.length === 0) {
+                showToast('完了したタスクがありません', true);
+                return;
+            }
+
+            const text = "【完了タスク一覧】\n" + completedList.map(t => `✓ ${t.title}${t.description ? ` (${t.description})` : ''}`).join('\n');
+            
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('完了タスクをコピーしました！');
+                closeDataModal();
+            }).catch(() => {
+                showToast('コピーに失敗しました', true);
+            });
+        }
+
+        function copyAllTasksText() {
+            if (tasks.length === 0) {
+                showToast('タスクがありません', true);
+                return;
+            }
+
+            const activeList = tasks.filter(t => !t.completed);
+            const completedList = tasks.filter(t => t.completed);
+
+            let text = "【タスク一覧】\n";
+            if (activeList.length > 0) {
+                text += "\n■ 未完了:\n" + activeList.map(t => `・${t.title}${t.description ? ` (${t.description})` : ''}`).join('\n');
+            }
+            if (completedList.length > 0) {
+                text += "\n■ 完了済:\n" + completedList.map(t => `✓ ${t.title}${t.description ? ` (${t.description})` : ''}`).join('\n');
+            }
+
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('全タスクをコピーしました！');
+                closeDataModal();
+            }).catch(() => {
+                showToast('コピーに失敗しました', true);
+            });
+        }
+
+        // --- JSONエクスポート ---
+        function exportDataJSON() {
+            const exportData = {
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                tasks: tasks,
+                freeMemo: localStorage.getItem('memo_app_freememo') || ''
+            };
+
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportData, null, 2));
+            const downloadAnchor = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            
+            downloadAnchor.setAttribute("href", dataStr);
+            downloadAnchor.setAttribute("download", `memo_backup_${dateStr}.json`);
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+
+            showToast('JSONファイルを書き出しました');
+        }
+
+        // --- JSONインポート ---
+        function importDataJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data && Array.isArray(data.tasks)) {
+                        if (confirm('現在のデータを上書きして復元しますか？')) {
+                            tasks = data.tasks;
+                            freeMemo = data.freeMemo || '';
+                            
+                            saveTasks();
+                            localStorage.setItem('memo_app_freememo', freeMemo);
+                            document.getElementById('free-memo').value = freeMemo;
+                            
+                            renderTasks();
+                            closeDataModal();
+                            showToast('データを正常に読み込みました！');
+                        }
+                    } else {
+                        showToast('無効なバックアップファイルです', true);
+                    }
+                } catch (err) {
+                    showToast('JSONファイルの解析に失敗しました', true);
+                }
+                // inputをリセット
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // カテゴリマップ
+        const categoryMap = {
+            work: { name: '仕事', class: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300' },
+            private: { name: 'プライベート', class: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300' },
+            shopping: { name: '買い物', class: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' },
+            other: { name: 'その他', class: 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300' }
+        };
+
+        // 優先度マップ
+        const priorityMap = {
+            high: { name: '高', class: 'text-rose-500' },
+            medium: { name: '中', class: 'text-amber-500' },
+            low: { name: '低', class: 'text-slate-400' }
+        };
+
+        // --- タスク描画 ---
+        function renderTasks() {
+            updateProgress();
+            const container = document.getElementById('tasks-container');
+
+            // フィルタリング
+            let filtered = tasks.filter(t => {
+                if (currentFilter === 'active') return !t.completed;
+                if (currentFilter === 'completed') return t.completed;
+                return true;
+            });
+
+            // 検索フィルタリング
+            if (searchQuery) {
+                filtered = filtered.filter(t => 
+                    t.title.toLowerCase().includes(searchQuery) || 
+                    (t.description && t.description.toLowerCase().includes(searchQuery))
+                );
+            }
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 text-slate-400">
+                        <i class="fa-regular fa-clipboard text-4xl mb-3 opacity-50"></i>
+                        <p class="text-sm">該当するタスクはありません</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(task => {
+                const cat = categoryMap[task.category] || categoryMap.other;
+                const pri = priorityMap[task.priority] || priorityMap.medium;
+
+                return `
+                    <div class="group bg-white dark:bg-slate-800 rounded-2xl p-4 border border-slate-200 dark:border-slate-700/80 shadow-sm hover:shadow-md transition flex items-start gap-3.5 ${task.completed ? 'opacity-60 bg-slate-50/50 dark:bg-slate-800/40' : ''}">
+                        <!-- チェックボックス -->
+                        <button onclick="toggleTask('${task.id}')" class="mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-brand-500'}">
+                            ${task.completed ? '<i class="fa-solid fa-check text-xs"></i>' : ''}
+                        </button>
+
+                        <!-- コンテンツ -->
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap mb-1">
+                                <span class="font-semibold text-sm ${task.completed ? 'line-through text-slate-400 dark:text-slate-500' : ''}">${escapeHtml(task.title)}</span>
+                            </div>
+                            
+                            ${task.description ? `<p class="text-xs text-slate-500 dark:text-slate-400 mb-2 leading-relaxed whitespace-pre-wrap">${escapeHtml(task.description)}</p>` : ''}
+
+                            <div class="flex items-center gap-2 text-[11px] font-medium">
+                                <span class="px-2 py-0.5 rounded-md ${cat.class}">${cat.name}</span>
+                                <span class="flex items-center gap-1 ${pri.class}">
+                                    <i class="fa-solid fa-flag text-[9px]"></i> 優先度:${pri.name}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- アクションボタン -->
+                        <div class="flex items-center gap-1 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <button onclick="openEditModal('${task.id}')" class="p-2 text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition" title="編集">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button onclick="deleteTask('${task.id}')" class="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition" title="削除">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // HTMLエスケープヘルパー
+        function escapeHtml(str) {
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
